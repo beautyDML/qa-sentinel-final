@@ -10,7 +10,11 @@ import db from "./db.js";
 import { executeRun, SCREENSHOT_DIR } from "./runner.js";
 import { compareRuns } from "./compare.js";
 import { SUITES } from "./suiteRegistry.js";
-import * as contentMatch from "./suites/contentMatch.js";
+import {
+  extractDocxBlocks,
+  extractUrlBlocks,
+  compareBlocks,
+} from "./contentMatchEngine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -26,7 +30,8 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
   fileFilter(req, file, cb) {
     if (
-      file.mimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+      file.mimetype ===
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
       file.originalname.endsWith(".docx")
     ) {
       cb(null, true);
@@ -61,44 +66,33 @@ async function checkAuthentication(url, auth) {
   }
 }
 
-
-// --- Metadata ---------------------------------------------------------
+// --- Metadata -----------------------------------------------------------------
 
 app.get("/api/suites", (req, res) => {
   res.json(SUITES.map((s) => ({ id: s.id, label: s.label })));
 });
 
-// --- Run tests ----------------------------------------------------------
-app.post(
-  "/api/tests/run",
-  upload.single("document"),
-  async (req, res) => {
-  console.log("BODY:", req.body);
-console.log("FILE:", req.file);
+// --- Run tests ----------------------------------------------------------------
 
-const url = req.body.url;
+app.post("/api/tests/run", upload.single("document"), async (req, res) => {
+  const url = req.body.url;
+  const suites = JSON.parse(req.body.suites || "[]");
+  const auth = {
+    username: req.body.username,
+    password: req.body.password,
+  };
 
-const suites = JSON.parse(
-  req.body.suites || "[]"
-);
-
-const auth = {
-  username: req.body.username,
-  password: req.body.password,
-};
-
-if (!url || typeof url !== "string") {
-  return res.status(400).json({
-    error: "Field 'url' is required."
-  });
-}
+  if (!url || typeof url !== "string") {
+    return res.status(400).json({ error: "Field 'url' is required." });
+  }
 
   let normalizedUrl;
   try {
     normalizedUrl = new URL(url).toString();
   } catch {
     return res.status(400).json({
-      error: "Field 'url' must be a valid absolute URL, e.g. https://example.com",
+      error:
+        "Field 'url' must be a valid absolute URL, e.g. https://example.com",
     });
   }
 
@@ -109,16 +103,17 @@ if (!url || typeof url !== "string") {
 
   const invalidSuites = suiteIds.filter((id) => !SUITES.find((s) => s.id === id));
   if (invalidSuites.length > 0) {
-    return res.status(400).json({
-      error: `Unknown suite id(s): ${invalidSuites.join(", ")}`,
-    });
+    return res
+      .status(400)
+      .json({ error: `Unknown suite id(s): ${invalidSuites.join(", ")}` });
   }
 
   const authCheck = await checkAuthentication(normalizedUrl, auth);
 
   if (authCheck.requiresAuth && (!auth?.username || !auth?.password)) {
     return res.status(401).json({
-      error: "This website requires authentication. Please enter username and password.",
+      error:
+        "This website requires authentication. Please enter username and password.",
     });
   }
 
@@ -143,13 +138,15 @@ if (!url || typeof url !== "string") {
   executeRun(runId, normalizedUrl, suiteIds, auth);
 });
 
-// --- Regression comparison ------------------------------------------------
+// --- Regression comparison ----------------------------------------------------
 // MUST be before /api/tests/:id to avoid "compare" matching :id
 
 app.get("/api/tests/compare", (req, res) => {
   const { run1, run2 } = req.query;
   if (!run1 || !run2) {
-    return res.status(400).json({ error: "Query params 'run1' and 'run2' are required." });
+    return res
+      .status(400)
+      .json({ error: "Query params 'run1' and 'run2' are required." });
   }
   if (!db.getRun(run1) || !db.getRun(run2)) {
     return res.status(404).json({ error: "One or both run ids not found." });
@@ -157,7 +154,7 @@ app.get("/api/tests/compare", (req, res) => {
   res.json(compareRuns(run1, run2));
 });
 
-// --- Run status / results -----------------------------------------------
+// --- Run status / results -----------------------------------------------------
 
 app.get("/api/tests/:id", (req, res) => {
   const run = db.getRun(req.params.id);
@@ -166,7 +163,7 @@ app.get("/api/tests/:id", (req, res) => {
   res.json({ ...run, results });
 });
 
-// --- History --------------------------------------------------------------
+// --- History ------------------------------------------------------------------
 
 app.get("/api/history", (req, res) => {
   res.json(db.getHistory());
@@ -182,11 +179,13 @@ app.delete("/api/history/:id", (req, res) => {
   res.json({ success: true });
 });
 
-// --- Content Match Engine ------------------------------------------------
+// --- Content Match Engine -----------------------------------------------------
 
 app.post("/api/content-match", upload.single("docx"), async (req, res) => {
   if (!req.file) {
-    return res.status(400).json({ error: "A .docx file is required (field name: 'docx')." });
+    return res
+      .status(400)
+      .json({ error: "A .docx file is required (field name: 'docx')." });
   }
 
   const { url, username, password } = req.body || {};
@@ -199,12 +198,14 @@ app.post("/api/content-match", upload.single("docx"), async (req, res) => {
     normalizedUrl = new URL(url).toString();
   } catch {
     return res.status(400).json({
-      error: "Field 'url' must be a valid absolute URL, e.g. https://example.com",
+      error:
+        "Field 'url' must be a valid absolute URL, e.g. https://example.com",
     });
   }
 
   try {
-    const auth = username && password ? { username, password } : undefined;
+    const auth =
+      username && password ? { username, password } : undefined;
 
     const [docxBlocks, urlBlocks] = await Promise.all([
       extractDocxBlocks(req.file.buffer),

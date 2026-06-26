@@ -3,9 +3,10 @@ import RunPanel from "./components/RunPanel.jsx";
 import ResultsDashboard from "./components/ResultsDashboard.jsx";
 import HistoryPanel from "./components/HistoryPanel.jsx";
 import CompareView from "./components/CompareView.jsx";
-
+import ContentMatchPanel from "./components/ContentMatchPanel.jsx";
 const TABS = [
   { id: "run", label: "Run" },
+  { id: "content", label: "Content Match" },
   { id: "history", label: "History" },
 ];
 
@@ -38,7 +39,9 @@ export default function App() {
         <div className="max-w-4xl mx-auto px-6 py-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-2.5 h-2.5 rounded-full bg-signal-pass pulse-dot" />
-            <span className="font-mono text-sm tracking-widest text-mist">QA_SENTINEL</span>
+            <span className="font-mono text-sm tracking-widest text-mist">
+              QA_SENTINEL
+            </span>
           </div>
           <nav className="flex items-center gap-1">
             {TABS.map((t) => (
@@ -46,13 +49,15 @@ export default function App() {
                 key={t.id}
                 onClick={() => {
                   setTab(t.id);
-                  if (t.id === "history") {
+                  if (t.id === "history" || t.id === "content") {
                     setActiveRunId(null);
                     setCompareIds(null);
                   }
                 }}
                 className={`font-mono text-xs uppercase tracking-widest px-3 py-1.5 rounded-md transition-colors ${
-                  tab === t.id ? "bg-panel text-mist border border-panelborder" : "text-steel hover:text-mist"
+                  tab === t.id
+                    ? "bg-panel text-mist border border-panelborder"
+                    : "text-steel hover:text-mist"
                 }`}
               >
                 {t.label}
@@ -69,24 +74,22 @@ export default function App() {
             <RunPanel onRunStarted={handleRunStarted} />
           </>
         )}
-
         {tab === "run" && activeRunId && (
           <>
             <BackLink onClick={() => setActiveRunId(null)} label="← new run" />
             <ResultsDashboard runId={activeRunId} />
           </>
         )}
-
         {tab === "run" && compareIds && (
           <>
             <BackLink onClick={() => setCompareIds(null)} label="← new run" />
             <CompareView run1={compareIds[0]} run2={compareIds[1]} />
           </>
         )}
-
         {tab === "history" && (
           <HistoryPanel onView={handleViewRun} onCompare={handleCompare} />
         )}
+        {tab === "content" && <ContentMatchPanel />} {/* ← add this line */}
       </main>
     </div>
   );
@@ -100,8 +103,9 @@ function Intro() {
       </h1>
       <p className="text-steel text-sm max-w-xl">
         QA Sentinel runs a generic Playwright suite against any public website —
-        navigation, forms, links, images, mobile layout, accessibility, performance,
-        and security basics — no login, no setup, no site-specific config.
+        navigation, forms, links, images, mobile layout, accessibility,
+        performance, and security basics — no login, no setup, no site-specific
+        config.
       </p>
     </div>
   );
@@ -109,7 +113,10 @@ function Intro() {
 
 function BackLink({ onClick, label }) {
   return (
-    <button onClick={onClick} className="font-mono text-xs text-steel hover:text-mist mb-6">
+    <button
+      onClick={onClick}
+      className="font-mono text-xs text-steel hover:text-mist mb-6"
+    >
       {label}
     </button>
   );
